@@ -127,7 +127,15 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 });
 
 // Extern: HIS-extensies (whitelist in manifest.json → externally_connectable.ids)
+// Alleen de HIS-extensies mogen dit. Chrome/Edge: manifest.json → externally_connectable.ids;
+// Firefox kent externally_connectable niet, dus daar controleren we de afzender zelf.
+const ALLOWED_SENDER_IDS = new Set([
+  ...((chrome.runtime.getManifest().externally_connectable || {}).ids || []),
+  'bricks-infused@dokterbart.nl' // Bricks Infused — Firefox
+]);
+
 chrome.runtime.onMessageExternal.addListener((message, sender, sendResponse) => {
+  if (!sender || !ALLOWED_SENDER_IDS.has(sender.id)) return false;
   if (!message || typeof message.type !== 'string') return false;
 
   const reply = (promise) => {
