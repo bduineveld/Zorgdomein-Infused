@@ -24,7 +24,8 @@
   "background": {
     "service_worker": "background.js"
   },
-  "permissions": ["storage"],
+  "permissions": ["storage", "alarms"],
+  "host_permissions": ["http://127.0.0.1:8765/*"],
   "externally_connectable": {
     "ids": [
       "ebannlcfcakhaekmbeogkphbijghepbe",
@@ -36,6 +37,11 @@
     {
       "matches": ["https://www.zorgdomein.nl/*"],
       "js": ["content_zd_dash.js"],
+      "run_at": "document_end"
+    },
+    {
+      "matches": ["https://www.zorgdomein.nl/*"],
+      "js": ["content_zd_bridge.js"],
       "run_at": "document_end"
     },
     {

@@ -171,3 +171,50 @@ chrome.runtime.onMessageExternal.addListener((message, sender, sendResponse) => 
       return false;
   }
 });
+
+// --- CGM Infused / Mira-koppeling via de lokale brug (127.0.0.1:8765) ---
+// Mira (desktop-app) kan niet cross-extension praten, dus de brug is het relais:
+//  - we pushen onze linklijst naar /zd-links (Mira's dossier-flyout toont die);
+//  - Mira zet de gekozen vorm op /zd-open; content_zd_bridge.js haalt die op het
+//    dashboard op (via cgm.pullPending) en navigeert ernaartoe.
+const CGM_BRIDGE = 'http://127.0.0.1:8765';
+
+async function pushLinksToBridge() {
+  try {
+    const { links } = await getLinks();
+    await fetch(CGM_BRIDGE + '/zd-links', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(links)
+    });
+  } catch (e) { /* brug niet aan: stil negeren */ }
+}
+
+async function pullPendingFromBridge() {
+  try {
+    const r = await fetch(CGM_BRIDGE + '/zd-open');
+    const data = await r.json();
+    return (data && data.form) ? data.form : '';
+  } catch (e) { return ''; }
+}
+
+// linklijst (her)pushen: bij start, bij dev-load/installatie en bij elke wijziging
+if (chrome.runtime.onStartup) chrome.runtime.onStartup.addListener(pushLinksToBridge);
+chrome.runtime.onInstalled.addListener(() => { pushLinksToBridge(); });
+chrome.storage.onChanged.addListener((changes, ns) => {
+  if (ns === 'sync' && changes.zorgdomeinLinks) pushLinksToBridge();
+});
+// vangnet: de brug kan herstarten (en is dan leeg) → elke minuut herpushen
+try {
+  chrome.alarms.create('cgmPushLinks', { periodInMinutes: 1 });
+  chrome.alarms.onAlarm.addListener((a) => { if (a.name === 'cgmPushLinks') pushLinksToBridge(); });
+} catch (e) {}
+// en meteen één keer zodra de service worker leeft
+pushLinksToBridge();
+
+// content_zd_bridge.js vraagt op het dashboard de door Mira gekozen vorm op
+chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+  if (!message || message.type !== 'cgm.pullPending') return false;
+  pullPendingFromBridge().then((form) => sendResponse({ form })).catch(() => sendResponse({ form: '' }));
+  return true; // async antwoord
+});
